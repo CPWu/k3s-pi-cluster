@@ -1,0 +1,73 @@
+---
+# k3s Server role - Install and configure k3s control plane
+
+- name: Check if k3s is already installed
+  stat:
+    path: /usr/local/bin/k3s
+  register: k3s_binary
+
+- name: Download k3s install script
+  get_url:
+    url: https://get.k3s.io
+    dest: /tmp/k3s-install.sh
+    mode: '0755'
+  when: not k3s_binary.stat.exists
+  become: true
+
+- name: Install k3s server
+  shell: |
+    INSTALL_K3S_VERSION={{ k3s_version }} \
+    INSTALL_K3S_EXEC="server {{ k3s_server_options | join(' ') }}" \
+    /tmp/k3s-install.sh
+  when: not k3s_binary.stat.exists
+  become: true
+
+- name: Wait for k3s to be ready
+  wait_for:
+    path: "{{ k3s_token_file }}"
+    timeout: 300
+  become: true
+
+- name: Get k3s node token
+  slurp:
+    src: "{{ k3s_token_file }}"
+  register: k3s_token_b64
+  become: true
+
+- name: Set k3s token fact
+  set_fact:
+    k3s_token: "{{ k3s_token_b64.content | b64decode | trim }}"
+
+- name: Wait for k3s API to be ready
+  uri:
+    url: "https://127.0.0.1:6443/readyz"
+    validate_certs: no
+    status_code: 200
+  register: k3s_api
+  until: k3s_api.status == 200
+  retries: 30
+  delay: 10
+  become: true
+
+- name: Create kubeconfig directory on control machine
+  file:
+    path: "{{ lookup('env', 'HOME') }}/.kube"
+    state: directory
+    mode: '0755'
+  delegate_to: localhost
+  become: false
+
+- name: Fetch kubeconfig to control machine
+  fetch:
+    src: /etc/rancher/k3s/k3s.yaml
+    dest: "{{ lookup('env', 'HOME') }}/.kube/pi-cluster-config"
+    flat: yes
+  become: true
+
+- name: Update kubeconfig server address
+  replace:
+    path: "{{ lookup('env', 'HOME') }}/.kube/pi-cluster-config"
+    regexp: 'https://127\.0\.0\.1:6443'
+    replace: "https://{{ ansible_host }}:6443"
+  delegate_to: localhost
+  become: false

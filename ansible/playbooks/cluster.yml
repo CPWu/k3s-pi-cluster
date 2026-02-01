@@ -1,0 +1,19 @@
+# playbooks/cluster.yml
+
+- name: Prepare OS on all nodes
+  hosts: all
+  become: true
+  roles:
+    - os_prep
+
+- name: Install k3s server (control plane)
+  hosts: master
+  become: true
+  roles:
+    - k3s_server
+
+- name: Install k3s agents (workers)
+  hosts: workers
+  become: true
+  roles:
+    - k3s_agent

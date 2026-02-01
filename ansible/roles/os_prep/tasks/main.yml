@@ -1,0 +1,60 @@
+---
+# roles/os_prep/tasks/main.yml
+
+- name: Install system packages
+  apt:
+    name: "{{ system_packages }}"
+    state: present
+    update_cache: true
+  become: true
+
+- name: Set timezone
+  timezone:
+    name: "{{ timezone }}"
+  become: true
+
+- name: Disable swap immediately
+  command: swapoff -a
+  become: true
+  changed_when: false
+
+- name: Remove swap entry from /etc/fstab
+  replace:
+    path: /etc/fstab
+    regexp: '^.*swap.*$'
+    replace: ''
+  become: true
+
+- name: Ensure cgroups are enabled
+  lineinfile:
+    path: /boot/firmware/cmdline.txt
+    regexp: 'cgroup_enable'
+    line: "{{ cgroup_cmdline }}"
+  become: true
+  notify:
+    - reboot_required
+    - reboot_now
+
+- name: Harden SSH - disable password authentication
+  lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?PasswordAuthentication'
+    line: 'PasswordAuthentication no'
+  become: true
+  notify: restart_ssh
+
+- name: Harden SSH - disable root login
+  lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?PermitRootLogin'
+    line: 'PermitRootLogin no'
+  become: true
+  notify: restart_ssh
+
+- name: Add cluster nodes to /etc/hosts
+  lineinfile:
+    path: /etc/hosts
+    line: "{{ hostvars[item].ansible_host }} {{ item }}"
+    state: present
+  loop: "{{ groups['all'] }}"
+  become: true

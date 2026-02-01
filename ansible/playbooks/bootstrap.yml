@@ -1,0 +1,7 @@
+- name: Bootstrap Raspberry Pi nodes 
+  hosts: all 
+  gather_facts: false 
+  become: true 
+
+  roles: 
+    - bootstrap

@@ -1,0 +1,6 @@
+---
+- name: Prepare OS for k3s cluster
+  hosts: all
+  become: true
+  roles:
+    - os_prep

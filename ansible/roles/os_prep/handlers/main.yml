@@ -1,0 +1,14 @@
+---
+- name: restart_ssh
+  service:
+    name: ssh
+    state: restarted
+
+- name: reboot_required
+  debug:
+    msg: "Reboot required due to kernel parameter changes"
+
+- name: reboot_now
+  reboot:
+    msg: "Rebooting to apply kernel parameter changes"
+    reboot_timeout: 600

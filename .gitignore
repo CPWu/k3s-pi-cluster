@@ -1,0 +1,26 @@
+# Ansible
+*.retry
+/tmp/ansible_facts
+.ansible/
+
+# SSH Keys
+*.pem
+*.key
+id_rsa*
+
+# Kubeconfig
+*.kubeconfig
+*config.yaml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets
+*secret*
+*token*
+.env
+
+# Backups
+*.bak
+*.backup

@@ -1,0 +1,13 @@
+---
+# Default timezone for all nodes
+timezone: America/Los_Angeles
+
+# Base system packages useful for cluster administration
+system_packages:
+  - curl
+  - vim
+  - git
+  - htop
+
+# Kernel command-line parameters required for k3s on Ubuntu ARM64
+cgroup_cmdline: "cgroup_enable=cpuset cgroup_enable=memory cgroup_memory=1"
