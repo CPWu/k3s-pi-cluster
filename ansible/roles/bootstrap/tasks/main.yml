@@ -1,24 +1,24 @@
 ---
-# roles/bootstrap/tasks/main.yml
+# Bootstrap Raspberry Pi nodes
 
 - name: Ensure Python is installed
-  raw: |
-    test -e /usr/bin/python3 || \
-    (apt-get update -y && apt-get install -y python3)
+  raw: test -e /usr/bin/python3 || (apt-get update && apt-get install -y python3)
   changed_when: false
 
 - name: Install authorized SSH key for ansible_user
   authorized_key:
     user: "{{ ansible_user }}"
+    key: "{{ lookup('file', ssh_public_key_path) }}"
     state: present
-    key: "{{ lookup('file', lookup('env','HOME') + '/.ssh/id_ed25519.pub') }}"
 
 - name: Set hostname
   hostname:
     name: "{{ inventory_hostname }}"
+  when: ansible_hostname != inventory_hostname
 
 - name: Ensure hostname is in /etc/hosts
   lineinfile:
     path: /etc/hosts
-    regexp: "^127\\.0\\.1\\.1"
-    line: "127.0.1.1 {{ inventory_hostname }}"
+    regexp: "^{{ inventory_hostname }} "
+    line: "{{ inventory_hostname }} {{ hostvars[inventory_hostname].ansible_host }}"
+    state: present

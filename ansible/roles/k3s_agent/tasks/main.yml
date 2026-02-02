@@ -1,36 +1,45 @@
 ---
-# k3s Agent role - Join worker nodes to cluster
+# k3s Agent role - Join worker nodes to the cluster
+
+- name: Read k3s server token
+  slurp:
+    src: /var/lib/rancher/k3s/server/node-token
+  register: k3s_token_raw
+  delegate_to: controlplane
+  run_once: true
+
+- name: Set k3s token fact
+  set_fact:
+    k3s_token: "{{ k3s_token_raw.content | b64decode | trim }}"
 
 - name: Check if k3s agent is already installed
   stat:
-    path: /usr/local/bin/k3s
-  register: k3s_binary
+    path: /usr/local/bin/k3s-agent
+  register: k3s_agent_binary
 
-- name: Download k3s install script
-  get_url:
-    url: https://get.k3s.io
-    dest: /tmp/k3s-install.sh
-    mode: '0755'
-  when: not k3s_binary.stat.exists
-  become: true
-
-- name: Install k3s agent
+- name: Install k3s agent (first-time only)
   shell: |
-    INSTALL_K3S_VERSION={{ k3s_version }} \
-    K3S_URL={{ k3s_server_url }} \
-    K3S_TOKEN={{ hostvars[groups['master'][0]]['k3s_token'] }} \
-    INSTALL_K3S_EXEC="agent" \
-    /tmp/k3s-install.sh
-  when: not k3s_binary.stat.exists
-  become: true
+    curl -sfL https://get.k3s.io | \
+    INSTALL_K3S_VERSION="{{ k3s_version }}" \
+    K3S_URL="https://{{ hostvars['controlplane'].ansible_host }}:6443" \
+    K3S_TOKEN="{{ k3s_token }}" \
+    sh -s - agent
+  args:
+    creates: /usr/local/bin/k3s-agent
+  when: not k3s_agent_binary.stat.exists
 
-- name: Wait for k3s-agent to be ready
+- name: Install custom k3s-agent systemd unit
+  template:
+    src: k3s-agent.service.j2
+    dest: /etc/systemd/system/k3s-agent.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - reload systemd
+    - restart k3s-agent
+
+- name: Ensure k3s-agent service is enabled
   systemd:
     name: k3s-agent
-    state: started
-    enabled: yes
-  become: true
-
-- name: Wait for node to join cluster
-  pause:
-    seconds: 10
+    enabled: true

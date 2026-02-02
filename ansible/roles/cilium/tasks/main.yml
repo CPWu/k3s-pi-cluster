@@ -1,0 +1,54 @@
+---
+# -------------------------------------------------------------------
+# Install Cilium CLI on the controlplane
+# -------------------------------------------------------------------
+
+- name: Download Cilium CLI
+  get_url:
+    url: "https://github.com/cilium/cilium-cli/releases/latest/download/cilium-linux-arm64.tar.gz"
+    dest: /tmp/cilium.tar.gz
+    mode: '0644'
+
+- name: Extract Cilium CLI
+  unarchive:
+    src: /tmp/cilium.tar.gz
+    dest: /usr/local/bin/
+    remote_src: true
+
+- name: Ensure Cilium CLI is executable
+  file:
+    path: /usr/local/bin/cilium
+    mode: '0755'
+
+# -------------------------------------------------------------------
+# Idempotency guard: check if the Cilium Helm release exists
+# -------------------------------------------------------------------
+
+- name: Check if Cilium Helm release exists
+  command: helm list -n kube-system --filter '^cilium$'
+  register: cilium_helm
+  failed_when: false
+  changed_when: false
+  ignore_errors: true
+
+# -------------------------------------------------------------------
+# Skip if installed
+# -------------------------------------------------------------------
+
+- name: Cilium already installed
+  debug:
+    msg: "Cilium is already installed; skipping installation."
+  when: cilium_helm.stdout != ""
+
+# -------------------------------------------------------------------
+# Install Cilium with correct API server address
+# -------------------------------------------------------------------
+
+- name: Install Cilium via CLI
+  command: >
+    /usr/local/bin/cilium install
+    --version {{ cilium_version }}
+    --kubeconfig /etc/rancher/k3s/k3s.yaml
+    --set k8sServiceHost={{ hostvars['controlplane'].node_ip }}
+    --set k8sServicePort=6443
+  when: cilium_helm.stdout == ""

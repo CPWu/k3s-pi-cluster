@@ -1,0 +1,8 @@
+---
+- import_playbook: bootstrap.yml
+- import_playbook: os_prep.yml
+- import_playbook: install_k3s_server.yml
+- import_playbook: install_k3s_agents.yml
+- import_playbook: cilium.yml
+- import_playbook: fetch_kubeconfig.yml
+- import_playbook: verify_cluster.yml

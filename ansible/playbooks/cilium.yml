@@ -1,0 +1,6 @@
+- name: Install Cilium CNI
+  hosts: master
+  become: true
+  tags: [cilium]
+  roles:
+    - cilium

@@ -1,112 +1,128 @@
-# claude.md
-**Project Context: Automated Raspberry Pi 4 k3s Cluster Using Ansible**
+# Project Context: Raspberry Pi ARM64 k3s Cluster with Cilium
 
-## Overview
-This repository contains infrastructure‑as‑code for provisioning a **4‑node Raspberry Pi 4 k3s cluster** using **Ansible**, with my **laptop as the control machine**. The goal is a fully reproducible workflow where I can reflash the Pis, plug them in, and run Ansible to produce a working cluster with minimal manual steps.
+This repository defines a fully automated, reproducible ARM64 Kubernetes cluster built on Raspberry Pi hardware. The cluster uses k3s as the control plane and Cilium as the CNI. All provisioning, configuration, and lifecycle operations are performed through Ansible with a strong emphasis on idempotency, clarity, and single‑source‑of‑truth design.
 
-This file provides Claude with the persistent context and expectations needed to assist with design, implementation, and iteration.
+This file provides persistent context for AI assistants (Claude, Copilot, etc.) to ensure consistent guidance aligned with the project’s philosophy.
 
 ---
 
-## Objectives
+## Core Principles
 
-### **1. Local Initialization (Laptop → Pis)**
-- Discover Pis on the LAN
-- Push SSH keys
-- Assign hostnames
-- Configure static IPs or DHCP reservations
-- Generate or update the Ansible inventory
-
-### **2. OS Preparation (Ansible)**
-- Update packages
-- Enable container‑friendly kernel settings (cgroups, sysctl, swap off)
-- Install dependencies required by k3s
-- Apply a minimal security baseline (SSH hardening, user setup)
-
-### **3. Cluster Setup**
-- Install **k3s server** on one Pi (control plane)
-- Install **k3s agents** on the remaining Pis
-- Securely distribute the join token
-- Configure storage (local-path or Longhorn)
-- Configure networking (default flannel or alternative CNI)
-
-### **4. Post‑Cluster Automation**
-- Install common add‑ons (Traefik, metrics-server, kube-vip, MetalLB, etc.)
-- Fetch kubeconfig to my laptop
-- Validate cluster health
+- **Idempotency first**: Every playbook and role must converge cleanly on repeated runs. No hidden state, no drift.
+- **Inventory as the source of truth**: Node identity, IPs, and cluster‑wide settings must be derived from the Ansible inventory, not duplicated in variables.
+- **Operational clarity**: Prefer explicit, minimal, reviewer‑friendly automation over clever abstractions.
+- **Deterministic cluster state**: Reset, bootstrap, and install flows must produce the same result every time.
+- **ARM64‑native**: All binaries, images, and tooling must support ARM64 without emulation.
 
 ---
 
-## What I Expect From Claude
-Claude should help me:
-- Design and refine the Ansible directory structure
-- Create roles for bootstrap, OS prep, k3s server, and k3s agents
-- Write idempotent, clean, reviewer‑friendly YAML
-- Propose secure token distribution patterns
-- Suggest improvements to maintainability and reproducibility
-- Provide explanations of tradeoffs (e.g., kube-vip vs MetalLB)
-- Optionally help integrate GitOps (Flux/ArgoCD)
+## Current Cluster Architecture
 
-Claude should avoid:
-- Overly complex solutions
-- Vendor‑specific Pi tooling unless necessary
-- Monolithic playbooks
+- **Control plane**: 1× Raspberry Pi (Ubuntu 24.04, k3s v1.35)
+- **Workers**: 3× Raspberry Pis (Ubuntu 24.04)
+- **Networking**: Cilium v1.16.3 (installed via CLI)
+- **Container runtime**: containerd (k3s‑managed)
+- **Node IPs**: Pulled directly from inventory (`node_ip`)
 
 ---
 
-## Constraints & Preferences
-- OS: **Ubuntu Server 22.04 ARM64** on all Pis
-- Prefer **Ansible roles** over large playbooks
-- Prefer **minimal, reproducible, declarative** automation
-- Keep YAML clean and reviewer‑friendly
-- Avoid unnecessary abstraction unless it improves clarity
-- Assume a single control-plane node unless I explicitly request HA
+## Cilium State (as of latest update)
 
-## Learning & Exploration Priorities
-- I want to learn Cilium and eBPF networking
-- I want to understand Kubernetes CNIs beyond flannel
-- I want to explore overlay vs native routing models
-- I want to understand how k3s integrates with external CNIs
+Cilium is installed in its **minimal configuration**, providing:
 
+- eBPF datapath
+- kube‑proxy replacement (auto‑detected)
+- Node routing
+- Basic L3/L4 networking
 
----
+**Not yet enabled** (future exploration):
 
-## Suggested Repository Layout
+- Hubble (Relay, UI, L7 visibility)
+- Service Mesh (sidecar‑less mTLS)
+- Gateway API (Envoy‑powered ingress)
+- BGP Control Plane
+- ClusterMesh (multi‑cluster networking)
+- L7 policies (HTTP, gRPC, DNS)
+- eBPF metrics stack (Prometheus/Grafana)
+- Envoy L7 extensions
+- Tetragon (runtime security observability)
 
-ansible/
-  inventories/
-    pi-cluster/
-      hosts.ini
-      group_vars/
-        all.yml
-        master.yml
-        workers.yml
-  roles/
-    bootstrap/
-    os_prep/
-    k3s_server/
-    k3s_agent/
-  playbooks/
-    bootstrap.yml
-    cluster.yml
-    reset.yml
+These components represent the next phase of learning and cluster evolution.
 
 ---
 
-## Deliverables Claude May Generate
-- Role skeletons
-- Playbook examples
-- Inventory templates
-- Secure token distribution strategies
-- Commands to run from my laptop
-- Optional diagrams or workflow descriptions
-- Optional GitOps integration patterns
+## Recent Work (48‑hour debugging session)
+
+- Fixed node IP misalignment between inventory and actual network interfaces.
+- Rebuilt cluster from scratch to eliminate partial Cilium installs.
+- Corrected Cilium install command to use API server IP from inventory.
+- Ensured Cilium CLI is installed on the control plane via Ansible.
+- Re‑established clean idempotency guards using Helm release detection.
+- Verified full cluster convergence (all nodes Ready, all pods healthy).
 
 ---
 
-## Style Expectations
-- Clear, concise explanations
-- YAML that is readable and maintainable
-- Idempotent Ansible tasks
-- Explicit assumptions
-- No unnecessary magic
+## Design Expectations for AI Assistants
+
+- Always anchor recommendations to **observable cluster state**.
+- Prefer explicit commands and YAML over abstract descriptions.
+- Avoid Helm‑chart magic unless explicitly requested.
+- When suggesting changes, provide reviewer‑friendly diffs or drop‑in replacements.
+- Respect the project’s minimalism: no unnecessary roles, no over‑engineering.
+- When discussing Cilium, prioritize:
+  - eBPF datapath clarity
+  - operational tradeoffs
+  - reproducibility in automation
+
+---
+
+## Future Directions (high‑value exploration areas)
+
+1. **Enable Hubble (Relay + UI + CLI)**  
+   Best entry point for learning eBPF and visualizing cluster traffic.
+
+2. **Enable strict kube‑proxy replacement**  
+   Full eBPF NodePort, host‑routing, and DSR.
+
+3. **Add Cilium Network Policies**  
+   Identity‑based L3/L4/L7 rules.
+
+4. **Explore Cilium Service Mesh**  
+   Sidecar‑less mTLS and L7 routing.
+
+5. **Integrate Gateway API**  
+   Modern ingress with Envoy.
+
+6. **Experiment with BGP Control Plane**  
+   Advertise service IPs to your home router.
+
+7. **Add eBPF metrics + Grafana dashboards**  
+   Deep visibility into datapath performance.
+
+8. **Evaluate Tetragon**  
+   Runtime security and process observability.
+
+---
+
+## Notes for Future Automation
+
+- Cilium install must always use:
+  - `k8sServiceHost={{ hostvars['controlplane'].node_ip }}`
+  - `k8sServicePort=6443`
+- Idempotency guard should rely on Helm release detection, not DaemonSets.
+- Reset playbook must fully remove Cilium CRDs and configs.
+- Consider adding a Cilium upgrade path separate from install.
+
+---
+
+## How to Use This File
+
+AI assistants should read this file before generating:
+
+- Ansible roles or tasks  
+- Cilium configuration  
+- Cluster debugging steps  
+- Architectural recommendations  
+- Documentation updates  
+
+This ensures guidance remains aligned with the project’s philosophy and current state.

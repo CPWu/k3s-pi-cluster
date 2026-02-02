@@ -1,130 +1,181 @@
-# Raspberry Pi k3s Cluster
+# Raspberry Pi k3s Cluster (Ansible‑Driven, Fully Idempotent)
 
-Automated deployment of a 4-node k3s cluster on Raspberry Pi 4 using Ansible.
+This repository automates the provisioning of a **4‑node Raspberry Pi 4 k3s cluster** using **Ansible**.
+The workflow is fully **declarative**, **idempotent**, and designed for repeatable cluster rebuilds with minimal manual steps.
 
-## Prerequisites
+**Status**: ✅ Production-ready – Fully tested and validated on 4-node Raspberry Pi 4 cluster with Cilium CNI
 
-- 4x Raspberry Pi 4 (4GB+ RAM recommended)
-- Ubuntu Server 22.04 ARM64 flashed on SD cards
-- All Pis connected to same network
-- Ansible installed on your laptop: `pip install ansible`
+---
 
-## Quick Start
+## 🚀 Cluster Lifecycle
 
-### 1. Initial Discovery (First Time Setup)
+The cluster is built through a clear sequence of phases:
 
-After flashing fresh Ubuntu images:
+1. **bootstrap** – initial SSH access, hostname alignment, base identity  
+2. **os_prep** – kernel, cgroups, swap, packages, SSH hardening  
+3. **k3s_server** – control plane installation  
+4. **k3s_agents** – worker node join  
+5. **cilium** – Cilium CNI installation  
+6. **fetch_kubeconfig** – kubeconfig pulled to your laptop  
+7. **verify_cluster** – health checks (nodes + pods)
 
-```bash
-# Find Pis on your network (they'll have default hostname 'ubuntu')
-nmap -sn 192.168.1.0/24 | grep -B 2 "Raspberry"
+All phases are **idempotent** and safe to re‑run.
 
-# Test SSH access (default password: ubuntu)
-ssh ubuntu@<pi-ip>
-```
+---
 
-### 2. Update Inventory
+## 📦 Prerequisites
 
-Edit `ansible/inventories/pi-cluster/hosts.ini` with actual IP addresses of your Pis.
+- Raspberry Pi 4 (4GB+ recommended), running **Ubuntu Server 22.04 ARM64**
+- All nodes connected to the same LAN
+- Ansible installed on your laptop  
 
-### 3. Run Bootstrap
+    pip install ansible
 
-```bash
-cd ansible
+- SSH key available for Ansible to push during bootstrap
 
-# First run - sets up SSH keys, hostnames, basic security
-ansible-playbook playbooks/bootstrap.yml -k  # -k prompts for initial SSH password
-```
+---
 
-### 4. Deploy Cluster
+## 🗂 Inventory Setup
 
-```bash
-# Install k3s cluster
-ansible-playbook playbooks/cluster.yml
-```
+Edit:
 
-### 5. Access Cluster
+    ansible/inventories/pi-cluster/hosts.ini
 
-```bash
-# Kubeconfig is automatically fetched to ~/.kube/pi-cluster-config
-export KUBECONFIG=~/.kube/pi-cluster-config
-kubectl get nodes
-```
+Define:
 
-## Playbooks
+- `controlplane`
+- `dataplane01`
+- `dataplane02`
+- `dataplane03`
 
-| Playbook | Purpose | When to Run |
-|----------|---------|-------------|
-| `bootstrap.yml` | Initial Pi setup (SSH, hostname, security) | First time after flashing |
-| `cluster.yml` | Install and configure k3s cluster | After bootstrap |
-| `reset.yml` | Teardown k3s (for fresh start) | When you need to rebuild |
+Cluster‑wide settings live in:
 
-## Directory Structure
+    ansible/inventories/pi-cluster/group_vars/all.yml
 
-```
-ansible/
-├── ansible.cfg              # Ansible configuration
-├── inventories/
-│   └── pi-cluster/
-│       ├── hosts.ini        # Node inventory
-│       └── group_vars/      # Variable definitions
-├── roles/
-│   ├── bootstrap/           # Initial SSH & hostname setup
-│   ├── os_prep/             # OS configuration for k3s
-│   ├── k3s_server/          # Control plane installation
-│   └── k3s_agent/           # Worker node installation
-└── playbooks/
-    ├── bootstrap.yml        # Initial setup
-    ├── cluster.yml          # Full cluster deployment
-    └── reset.yml            # Cluster teardown
-```
+---
 
-## Configuration
+## 🧹 First‑Time Bootstrap
 
-Key variables in `inventories/pi-cluster/group_vars/`:
+Run once after flashing fresh Ubuntu images:
 
-- `all.yml` - Common settings (k3s version, networking, packages)
-- `master.yml` - Control plane configuration
-- `workers.yml` - Worker node configuration
+    cd ansible
+    ansible-playbook -i inventories/pi-cluster/hosts.ini playbooks/bootstrap.yml -k
 
-## Workflow
+`-k` prompts for the default Ubuntu password.
 
-1. **Flash** Ubuntu Server 22.04 ARM64 to SD cards
-2. **Boot** Pis and connect to network
-3. **Bootstrap** - Run `bootstrap.yml` to configure SSH and hostnames
-4. **Deploy** - Run `cluster.yml` to install k3s
-5. **Verify** - Use kubectl to check cluster status
+Bootstrap performs:
 
-## Troubleshooting
+- SSH key installation  
+- Hostname alignment  
+- `/etc/hosts` population  
+- Basic identity setup  
 
-### Can't SSH to Pi
-```bash
-# Reset SSH keys if you reflashed
-ssh-keygen -R <pi-ip>
-```
+---
 
-### Reset Cluster
-```bash
-ansible-playbook playbooks/reset.yml
-```
+## 🏗 Deploy the Cluster
 
-### Check k3s Status
-```bash
-ansible master -m shell -a "systemctl status k3s"
-ansible workers -m shell -a "systemctl status k3s-agent"
-```
+    ansible-playbook -i inventories/pi-cluster/hosts.ini playbooks/main.yml
 
-## Next Steps
+This runs the full lifecycle:
 
-- Install MetalLB for LoadBalancer services
-- Deploy Longhorn for persistent storage
-- Set up GitOps with Flux or ArgoCD
-- Configure ingress controller (Traefik/nginx)
-- Add monitoring (Prometheus/Grafana)
+    bootstrap → os_prep → k3s_server → k3s_agents → cilium → kubeconfig → verify
 
-## Notes
+---
 
-- Default k3s Traefik and ServiceLB are disabled (defined in `group_vars/master.yml`)
-- Master node has NoSchedule taint (optional - remove from `master.yml` if you want workloads on master)
-- Cluster uses flannel CNI (k3s default)
-- All nodes configured with cgroup memory accounting and swap disabled
+## 🔑 Access the Cluster
+
+Your kubeconfig is fetched automatically:
+
+    ~/.kube/pi-cluster-config
+
+Use it:
+
+    export KUBECONFIG=~/.kube/pi-cluster-config
+    kubectl get nodes
+
+---
+
+## 🔍 Verification
+
+You can re-run verification at any time:
+
+    ansible-playbook -i inventories/pi-cluster/hosts.ini playbooks/main.yml --tags verify
+
+This checks:
+
+- Node readiness  
+- System pod health  
+
+---
+
+## 🧨 Reset / Teardown
+
+To remove k3s cleanly from all nodes:
+
+    ansible-playbook -i inventories/pi-cluster/hosts.ini playbooks/reset_cluster.yml
+
+This removes:
+
+- k3s binaries  
+- k3s services  
+- k3s data directories  
+- CNI state  
+
+Nodes remain bootstrapped and ready for a fresh `main.yml` run.
+
+---
+
+## 📁 Repository Structure
+
+    ansible/
+    ├── ansible.cfg
+    ├── inventories/
+    │   └── pi-cluster/
+    │       ├── hosts.ini
+    │       └── group_vars/
+    │           ├── all.yml
+    │           ├── master.yml
+    │           └── workers.yml
+    ├── roles/
+    │   ├── bootstrap/
+    │   ├── os_prep/
+    │   ├── k3s_server/
+    │   ├── k3s_agent/
+    │   └── cilium/
+    └── playbooks/
+        ├── bootstrap.yml
+        ├── main.yml
+        ├── reset_cluster.yml
+        └── verify_cluster.yml
+
+---
+
+## 🧭 Design Principles
+
+This project follows:
+
+- **Idempotency** – every role converges cleanly  
+- **Single source of truth** – cluster settings live in `group_vars`  
+- **Minimalism** – each playbook does one thing  
+- **Predictability** – lifecycle is explicit and ordered  
+- **Reviewer‑friendly YAML** – no magic, no hidden behavior  
+
+---
+
+## 📈 Next Steps (Optional Enhancements)
+
+- MetalLB for LoadBalancer services  
+- Longhorn or OpenEBS for storage  
+- GitOps with Flux or ArgoCD  
+- Hubble UI for Cilium observability  
+- Prometheus/Grafana monitoring stack  
+
+---
+
+## 📚 Additional Documentation
+
+- `docs/architecture.md` – high‑level architecture
+- `docs/lifecycle.md` – detailed lifecycle phases
+- `docs/networking.md` – Cilium CNI and WiFi interface configuration
+- `docs/diagrams.md` – topology and flow diagrams
+- `CONTRIBUTING.md` – development workflow and contribution guidelines

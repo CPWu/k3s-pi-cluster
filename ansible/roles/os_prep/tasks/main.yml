@@ -1,60 +1,91 @@
 ---
-# roles/os_prep/tasks/main.yml
+# OS preparation for k3s
 
 - name: Install system packages
   apt:
-    name: "{{ system_packages }}"
+    name: "{{ os_packages }}"
     state: present
     update_cache: true
-  become: true
 
 - name: Set timezone
   timezone:
     name: "{{ timezone }}"
-  become: true
 
 - name: Disable swap immediately
   command: swapoff -a
-  become: true
-  changed_when: false
+  when: ansible_swaptotal_mb > 0
+  changed_when: ansible_swaptotal_mb > 0
 
 - name: Remove swap entry from /etc/fstab
   replace:
     path: /etc/fstab
-    regexp: '^.*swap.*$'
-    replace: ''
-  become: true
+    regexp: '^\s*([^#]\S*\s+swap\s+)'
+    replace: '# \1'
 
-- name: Ensure cgroups are enabled
-  lineinfile:
+- name: Read current cmdline
+  slurp:
     path: /boot/firmware/cmdline.txt
-    regexp: 'cgroup_enable'
-    line: "{{ cgroup_cmdline }}"
-  become: true
-  notify:
-    - reboot_required
-    - reboot_now
+  register: cmdline_raw
+
+- name: Normalize cmdline to first line only
+  set_fact:
+    cmdline_clean: >-
+      {{
+        cmdline_raw.content
+        | b64decode
+        | regex_replace('\n.*$', '')
+        | regex_replace('\s+', ' ')
+        | trim
+      }}
+
+- name: Strip any existing cgroup flags (avoid duplicates)
+  set_fact:
+    cmdline_stripped: >-
+      {{
+        cmdline_clean
+        | regex_replace('cgroup_enable=cpuset', '')
+        | regex_replace('cgroup_enable=memory', '')
+        | regex_replace('cgroup_memory=1', '')
+        | trim
+      }}
+
+- name: Build desired cmdline
+  set_fact:
+    cmdline_desired: >-
+      {{ cmdline_stripped }} cgroup_enable=cpuset cgroup_enable=memory cgroup_memory=1
+
+- name: Determine if cmdline update is needed
+  set_fact:
+    cmdline_needs_update: "{{ cmdline_clean != cmdline_desired }}"
+
+- name: Write updated cmdline as a single line (only if needed)
+  copy:
+    dest: /boot/firmware/cmdline.txt
+    content: "{{ cmdline_desired }}\n"
+    owner: root
+    group: root
+    mode: '0644'
+  when: cmdline_needs_update
+  notify: reboot_required
 
 - name: Harden SSH - disable password authentication
   lineinfile:
     path: /etc/ssh/sshd_config
-    regexp: '^#?PasswordAuthentication'
+    regexp: '^PasswordAuthentication'
     line: 'PasswordAuthentication no'
-  become: true
-  notify: restart_ssh
+  notify: restart_sshd
 
 - name: Harden SSH - disable root login
   lineinfile:
     path: /etc/ssh/sshd_config
-    regexp: '^#?PermitRootLogin'
+    regexp: '^PermitRootLogin'
     line: 'PermitRootLogin no'
-  become: true
-  notify: restart_ssh
+  notify: restart_sshd
 
 - name: Add cluster nodes to /etc/hosts
   lineinfile:
     path: /etc/hosts
-    line: "{{ hostvars[item].ansible_host }} {{ item }}"
+    regexp: "^{{ item }} "
+    line: "{{ item }} {{ hostvars[item].ansible_host }}"
     state: present
-  loop: "{{ groups['all'] }}"
-  become: true
+  loop: "{{ groups['k3s_cluster'] }}"

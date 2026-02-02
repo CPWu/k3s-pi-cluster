@@ -1,0 +1,6 @@
+- name: Install k3s agents
+  hosts: workers
+  become: true
+  tags: [k3s_agents]
+  roles:
+    - k3s_agent

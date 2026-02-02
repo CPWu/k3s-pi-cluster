@@ -24,3 +24,7 @@ Thumbs.db
 # Backups
 *.bak
 *.backup
+
+# Downloaded binaries and archives
+*.tar.gz
+*.zip

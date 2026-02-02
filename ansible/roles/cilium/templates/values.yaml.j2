@@ -1,0 +1,11 @@
+kubeProxyReplacement: {{ cilium_values.kubeProxyReplacement }}
+
+ipam:
+  mode: {{ cilium_values.ipam.mode }}
+
+hubble:
+  enabled: {{ cilium_values.hubble.enabled }}
+  relay:
+    enabled: {{ cilium_values.hubble.relay.enabled }}
+  ui:
+    enabled: {{ cilium_values.hubble.ui.enabled }}
