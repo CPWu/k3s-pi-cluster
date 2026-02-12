@@ -1,0 +1,35 @@
+---
+# Cloudflare Tunnel Role Defaults
+
+# Cloudflare credentials (override with vault or environment)
+cf_account_id: ""
+cf_api_token: ""
+cf_zone_id: ""
+cf_domain: "chunwu.dev"
+
+# Tunnel configuration
+tunnel_name: "k3s-cluster"
+tunnel_config_dir: "/etc/cloudflared"
+tunnel_credentials_file: "{{ tunnel_config_dir }}/{{ tunnel_id }}.json"
+tunnel_config_file: "{{ tunnel_config_dir }}/config.yml"
+
+# cloudflared binary
+cloudflared_version: "2024.8.2"
+cloudflared_arch: "arm64"
+cloudflared_binary: "/usr/local/bin/cloudflared"
+
+# Ingress rules (define your services here)
+# Each service gets a hostname and maps to a local service
+tunnel_ingress_rules:
+  - hostname: "k3s-api.{{ cf_domain }}"
+    service: "https://{{ hostvars['controlplane'].node_ip }}:6443"
+    originServerName: "{{ hostvars['controlplane'].node_ip }}"
+    noTLSVerify: false
+  # Example: ArgoCD (uncomment when ready)
+  # - hostname: "argocd.{{ cf_domain }}"
+  #   service: "http://localhost:8080"
+
+# Tunnel protocol settings (avoid QUIC on ARM64)
+tunnel_protocol: "http2"
+tunnel_edge_ip_version: "4"
+tunnel_no_tls_verify: false

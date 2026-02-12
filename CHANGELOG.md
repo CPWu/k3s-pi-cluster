@@ -4,6 +4,58 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.3.0] - 2026-02-11
+
+### Summary
+Added Cloudflare Tunnel automation for secure external access to cluster services. Enables identity-gated access to k3s API and prepares infrastructure for GitOps workflows (ArgoCD).
+
+### Added
+
+#### Cloudflare Tunnel Infrastructure
+- **New `cloudflare_tunnel` role**: Automates cloudflared installation and tunnel configuration
+  - Installs cloudflared binary (ARM64) on control plane
+  - Creates and manages Cloudflare Tunnels via CLI
+  - Deploys tunnel configuration as systemd service
+  - Idempotent tunnel creation (checks if tunnel exists before creating)
+  - Configurable ingress rules for multiple services
+- **Tunnel configuration templating**:
+  - `config.yml.j2`: cloudflared configuration with protocol settings (HTTP/2, no QUIC on ARM64)
+  - `cloudflared.service.j2`: Systemd service with security hardening
+  - Environment-based credential management via `.env` file
+- **`deploy_cloudflare_tunnel.yml` playbook**: Dedicated playbook for tunnel deployment
+  - Reads credentials from environment variables (CF_ACCOUNT_ID, CF_API_TOKEN, CF_ZONE_ID, CF_DOMAIN, TUNNEL_NAME)
+  - Pre-task validation to ensure all required variables are set
+  - Post-task verification of cloudflared service status
+- **Helper script `scripts/deploy-cloudflare-tunnel.sh`**: Automated tunnel deployment
+  - Loads `.env` file automatically
+  - Validates required environment variables
+  - Runs Ansible playbook with proper context
+
+#### Configuration
+- **Role defaults** (`cloudflare_tunnel/defaults/main.yml`):
+  - Cloudflared version: 2024.8.2 (ARM64)
+  - Protocol: HTTP/2 (avoids QUIC instability on ARM64)
+  - Edge IP version: IPv4
+  - Ingress rules: k3s API server with TLS passthrough
+  - Prepared for future services (ArgoCD UI, Hubble UI, etc.)
+
+### Changed
+- **Project structure**: Added `scripts/` directory for operational helper scripts
+- **`.gitignore`**: Updated to ignore `.env` file (contains sensitive Cloudflare credentials)
+
+### Operational Notes
+- Cloudflare Tunnel exposes k3s API via identity-gated access (Cloudflare Access)
+- Stable cloudflared operation on ARM64 achieved by disabling QUIC and using HTTP/2
+- Tunnel credentials stored securely in `/etc/cloudflared/`
+- Service runs as systemd unit with security hardening (NoNewPrivileges, ProtectSystem, ProtectHome)
+
+### Next Steps (Enabled by This Release)
+- GitHub Actions can authenticate to cluster via Cloudflare Access
+- ArgoCD GitOps workflows can be bootstrapped
+- External management of cluster resources via secure tunnel
+
+---
+
 ## [0.2.0] - 2026-02-02
 
 ### Summary

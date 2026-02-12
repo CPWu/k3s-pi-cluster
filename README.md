@@ -11,13 +11,14 @@ The workflow is fully **declarative**, **idempotent**, and designed for repeatab
 
 The cluster is built through a clear sequence of phases:
 
-1. **bootstrap** – initial SSH access, hostname alignment, base identity  
-2. **os_prep** – kernel, cgroups, swap, packages, SSH hardening  
-3. **k3s_server** – control plane installation  
-4. **k3s_agents** – worker node join  
-5. **cilium** – Cilium CNI installation  
-6. **fetch_kubeconfig** – kubeconfig pulled to your laptop  
+1. **bootstrap** – initial SSH access, hostname alignment, base identity
+2. **os_prep** – kernel, cgroups, swap, packages, SSH hardening
+3. **k3s_server** – control plane installation
+4. **k3s_agents** – worker node join
+5. **cilium** – Cilium CNI installation
+6. **fetch_kubeconfig** – kubeconfig pulled to your laptop
 7. **verify_cluster** – health checks (nodes + pods)
+8. **cloudflare_tunnel** (optional) – secure external access via Cloudflare Tunnel
 
 All phases are **idempotent** and safe to re‑run.
 
@@ -103,8 +104,36 @@ You can re-run verification at any time:
 
 This checks:
 
-- Node readiness  
-- System pod health  
+- Node readiness
+- System pod health
+
+---
+
+## 🌐 Cloudflare Tunnel (Optional)
+
+Expose cluster services securely via Cloudflare Tunnel with identity-gated access:
+
+1. Create a `.env` file in the project root:
+
+    ```bash
+    CF_ACCOUNT_ID=your-account-id
+    CF_API_TOKEN=your-api-token
+    CF_ZONE_ID=your-zone-id
+    CF_DOMAIN=yourdomain.com
+    TUNNEL_NAME=k3s-cluster
+    ```
+
+2. Deploy the tunnel:
+
+    ```bash
+    ./scripts/deploy-cloudflare-tunnel.sh
+    ```
+
+This installs `cloudflared` on the control plane and creates tunnel ingress rules for:
+- k3s API server (`k3s-api.yourdomain.com`)
+- Future services (ArgoCD UI, Hubble UI, etc.)
+
+You can customize ingress rules in `ansible/roles/cloudflare_tunnel/defaults/main.yml`.
 
 ---
 
@@ -141,12 +170,16 @@ Nodes remain bootstrapped and ready for a fresh `main.yml` run.
     │   ├── os_prep/
     │   ├── k3s_server/
     │   ├── k3s_agent/
-    │   └── cilium/
+    │   ├── cilium/
+    │   └── cloudflare_tunnel/
     └── playbooks/
         ├── bootstrap.yml
         ├── main.yml
         ├── reset_cluster.yml
-        └── verify_cluster.yml
+        ├── verify_cluster.yml
+        └── deploy_cloudflare_tunnel.yml
+    scripts/
+    └── deploy-cloudflare-tunnel.sh
 
 ---
 
@@ -164,11 +197,12 @@ This project follows:
 
 ## 📈 Next Steps (Optional Enhancements)
 
-- MetalLB for LoadBalancer services  
-- Longhorn or OpenEBS for storage  
-- GitOps with Flux or ArgoCD  
-- Hubble UI for Cilium observability  
-- Prometheus/Grafana monitoring stack  
+- **GitOps with ArgoCD** – Now possible with Cloudflare Tunnel for external access
+- **Hubble UI** – Cilium observability and traffic visualization
+- MetalLB for LoadBalancer services
+- Longhorn or OpenEBS for storage
+- Prometheus/Grafana monitoring stack
+- Cloudflare Access policies for fine-grained service authentication  
 
 ---
 

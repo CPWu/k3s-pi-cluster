@@ -1,0 +1,21 @@
+[Unit]
+Description=Cloudflare Tunnel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart={{ cloudflared_binary }} tunnel --config {{ tunnel_config_file }} run
+Restart=on-failure
+RestartSec=5s
+Environment="TUNNEL_TOKEN={{ cf_api_token }}"
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths={{ tunnel_config_dir }}
+
+[Install]
+WantedBy=multi-user.target

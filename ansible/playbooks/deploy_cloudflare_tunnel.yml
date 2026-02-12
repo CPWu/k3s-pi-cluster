@@ -1,0 +1,47 @@
+---
+# Deploy Cloudflare Tunnel to Control Plane
+# This playbook installs and configures cloudflared with tunnel ingress rules
+#
+# Prerequisites:
+#   1. Export environment variables from .env file:
+#      export $(grep -v '^#' .env | xargs)
+#   2. Or manually export: CF_ACCOUNT_ID, CF_API_TOKEN, CF_ZONE_ID, CF_DOMAIN, TUNNEL_NAME
+
+- name: Deploy Cloudflare Tunnel
+  hosts: controlplane
+  become: yes
+  vars:
+    # Read from environment variables (loaded from .env)
+    cf_account_id: "{{ lookup('env', 'CF_ACCOUNT_ID') }}"
+    cf_api_token: "{{ lookup('env', 'CF_API_TOKEN') }}"
+    cf_zone_id: "{{ lookup('env', 'CF_ZONE_ID') }}"
+    cf_domain: "{{ lookup('env', 'CF_DOMAIN') }}"
+    tunnel_name: "{{ lookup('env', 'TUNNEL_NAME') }}"
+
+  pre_tasks:
+    - name: Verify required environment variables are set
+      ansible.builtin.assert:
+        that:
+          - cf_account_id != ""
+          - cf_api_token != ""
+          - cf_zone_id != ""
+          - cf_domain != ""
+          - tunnel_name != ""
+        fail_msg: |
+          Missing required environment variables!
+          Please export your .env file: export $(grep -v '^#' .env | xargs)
+
+  roles:
+    - cloudflare_tunnel
+
+  post_tasks:
+    - name: Verify cloudflared is running
+      ansible.builtin.systemd:
+        name: cloudflared
+        state: started
+      check_mode: yes
+      register: service_check
+
+    - name: Display service status
+      ansible.builtin.debug:
+        msg: "Cloudflared service is {{ service_check.status.ActiveState }}"

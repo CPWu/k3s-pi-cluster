@@ -1,0 +1,100 @@
+---
+# Cloudflare Tunnel Installation and Configuration
+
+- name: Install required packages
+  ansible.builtin.apt:
+    name:
+      - curl
+      - jq
+    state: present
+    update_cache: yes
+
+- name: Check if cloudflared is already installed
+  ansible.builtin.stat:
+    path: "{{ cloudflared_binary }}"
+  register: cloudflared_check
+
+- name: Download and install cloudflared binary
+  ansible.builtin.get_url:
+    url: "https://github.com/cloudflare/cloudflared/releases/download/{{ cloudflared_version }}/cloudflared-linux-{{ cloudflared_arch }}"
+    dest: "{{ cloudflared_binary }}"
+    mode: '0755'
+  when: not cloudflared_check.stat.exists
+
+- name: Create cloudflared config directory
+  ansible.builtin.file:
+    path: "{{ tunnel_config_dir }}"
+    state: directory
+    mode: '0755'
+
+- name: Check if tunnel already exists
+  ansible.builtin.command:
+    cmd: "{{ cloudflared_binary }} tunnel --credentials-file {{ tunnel_credentials_file }} info {{ tunnel_name }}"
+  register: tunnel_exists
+  failed_when: false
+  changed_when: false
+  environment:
+    TUNNEL_TOKEN: "{{ cf_api_token }}"
+
+- name: Create Cloudflare tunnel
+  ansible.builtin.command:
+    cmd: "{{ cloudflared_binary }} tunnel create {{ tunnel_name }}"
+  environment:
+    TUNNEL_TOKEN: "{{ cf_api_token }}"
+  when: tunnel_exists.rc != 0
+  register: tunnel_create
+
+- name: Extract tunnel ID from creation output
+  ansible.builtin.set_fact:
+    tunnel_id: "{{ tunnel_create.stdout | regex_search('([a-f0-9-]{36})', '\\1') | first }}"
+  when: tunnel_create.changed
+
+- name: Find tunnel credentials file if tunnel already existed
+  ansible.builtin.find:
+    paths: "{{ tunnel_config_dir }}"
+    patterns: "*.json"
+  register: existing_credentials
+  when: not tunnel_create.changed
+
+- name: Set tunnel_id from existing credentials
+  ansible.builtin.set_fact:
+    tunnel_id: "{{ existing_credentials.files[0].path | basename | regex_replace('\\.json$', '') }}"
+  when:
+    - not tunnel_create.changed
+    - existing_credentials.files | length > 0
+
+- name: Deploy tunnel configuration
+  ansible.builtin.template:
+    src: config.yml.j2
+    dest: "{{ tunnel_config_file }}"
+    mode: '0644'
+  notify: Restart cloudflared
+
+- name: Deploy cloudflared systemd service
+  ansible.builtin.template:
+    src: cloudflared.service.j2
+    dest: /etc/systemd/system/cloudflared.service
+    mode: '0644'
+  notify: Restart cloudflared
+
+- name: Reload systemd daemon
+  ansible.builtin.systemd:
+    daemon_reload: yes
+
+- name: Enable and start cloudflared service
+  ansible.builtin.systemd:
+    name: cloudflared
+    enabled: yes
+    state: started
+
+- name: Display tunnel information
+  ansible.builtin.debug:
+    msg: |
+      Cloudflare Tunnel configured successfully!
+      Tunnel Name: {{ tunnel_name }}
+      Tunnel ID: {{ tunnel_id }}
+      Config: {{ tunnel_config_file }}
+
+      Next steps:
+      1. Create DNS records for your hostnames
+      2. Configure Cloudflare Access policies if needed

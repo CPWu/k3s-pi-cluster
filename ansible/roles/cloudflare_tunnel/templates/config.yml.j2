@@ -1,0 +1,27 @@
+# Cloudflare Tunnel Configuration
+# Managed by Ansible - DO NOT EDIT MANUALLY
+
+tunnel: {{ tunnel_id }}
+credentials-file: {{ tunnel_credentials_file }}
+
+# Protocol configuration (HTTP/2 only, no QUIC on ARM64)
+protocol: {{ tunnel_protocol }}
+
+# Edge IP version
+edge-ip-version: {{ tunnel_edge_ip_version }}
+
+# Ingress rules
+ingress:
+{% for rule in tunnel_ingress_rules %}
+  - hostname: {{ rule.hostname }}
+    service: {{ rule.service }}
+{% if rule.originServerName is defined %}
+    originRequest:
+      originServerName: {{ rule.originServerName }}
+{% endif %}
+{% if rule.noTLSVerify is defined and rule.noTLSVerify %}
+      noTLSVerify: true
+{% endif %}
+{% endfor %}
+  # Catch-all rule (required)
+  - service: http_status:404

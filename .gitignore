@@ -20,6 +20,14 @@ Thumbs.db
 *secret*
 *token*
 .env
+.vault_pass
+**/vault.yml
+
+# Cloudflare Tunnel
+tunnel-credentials.json
+tunnel-id.txt
+files/tunnel-credentials.json
+files/tunnel-id.txt
 
 # Backups
 *.bak
@@ -28,3 +36,12 @@ Thumbs.db
 # Downloaded binaries and archives
 *.tar.gz
 *.zip
+
+# Cloudflare Tunnel credentials
+manifests/cloudflare-tunnel/01-secret.yaml
+
+# Working manifests and experimental configs
+manifests/
+prod-cluster-values.yaml
+cf-access-ca.crt
+k3s-cloudflare-kubeconfig
